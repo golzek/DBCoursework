@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Система обліку студентів факультету</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div class="header">
+    <div class="logo">
+        ФАКУЛЬТЕТ ІФКТ
+        <span>Система обліку студентів</span>
+    </div>
+    <nav id="nav">
+        <button class="active" onclick="showSection('dashboard', this)">📊 Дашборд</button>
+        <button onclick="showSection('studenty', this)">🎓 Студенти</button>
+        <button onclick="showSection('grupy', this)">👥 Групи</button>
+        <button onclick="showSection('otsinky', this)">📝 Оцінки</button>
+        <button onclick="showSection('dystsypliny', this)">📚 Дисципліни</button>
+        <button onclick="showSection('vykladachi', this)">👨‍🏫 Викладачі</button>
+        <button onclick="showSection('sql', this)">⌨️ SQL Консоль</button>
+    </nav>
+</div>
+
+<div class="main">
+
+    <div class="section active" id="section-dashboard">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Дашборд</div>
+                <div class="section-sub">Загальна статистика системи</div>
+            </div>
+        </div>
+        <div class="stats-grid" id="stats-grid">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+        <div class="charts-grid">
+            <div class="chart-card">
+                <div class="chart-title">Статус студентів</div>
+                <div id="status-chart" class="bar-chart"></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title">Оцінки (ECTS)</div>
+                <div id="grade-chart" class="bar-chart"></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title">Студентів по групах</div>
+                <div id="group-chart" class="bar-chart"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section" id="section-studenty">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Студенти</div>
+                <div class="section-sub">Реєстр студентів факультету</div>
+            </div>
+            <button class="btn" onclick="openModal('add-student')">+ Додати студента</button>
+        </div>
+        <div class="table-container">
+            <div class="table-header">
+                <div class="table-title">Список студентів</div>
+                <div class="table-controls">
+                    <input type="text" class="search-input" placeholder="Пошук..." oninput="filterTable('students-table', this.value)">
+                    <select onchange="filterByStatus(this.value)" style="width:auto;">
+                        <option value="">Всі статуси</option>
+                        <option value="Навчається">Навчається</option>
+                        <option value="Академвідпустка">Академвідпустка</option>
+                        <option value="Відрахований">Відрахований</option>
+                        <option value="Випускник">Випускник</option>
+                    </select>
+                </div>
+            </div>
+            <div id="students-table"></div>
+        </div>
+    </div>
+
+    <div class="section" id="section-grupy">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Академічні групи</div>
+                <div class="section-sub">Структура груп факультету</div>
+            </div>
+            <button class="btn" onclick="openModal('add-group')">+ Додати групу</button>
+        </div>
+        <div id="groups-table"></div>
+    </div>
+
+    <div class="section" id="section-otsinky">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Облік оцінок</div>
+                <div class="section-sub">Успішність студентів</div>
+            </div>
+            <button class="btn" onclick="openModal('add-grade')">+ Додати оцінку</button>
+        </div>
+        <div id="grades-table"></div>
+    </div>
+
+    <div class="section" id="section-dystsypliny">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Дисципліни</div>
+                <div class="section-sub">Навчальні дисципліни факультету</div>
+            </div>
+        </div>
+        <div id="disciplines-table"></div>
+    </div>
+
+    <!-- ВИКЛАДАЧІ -->
+    <div class="section" id="section-vykladachi">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">Викладачі</div>
+                <div class="section-sub">Науково-педагогічний склад</div>
+            </div>
+        </div>
+        <div id="teachers-table"></div>
+    </div>
+
+    <div class="section" id="section-sql">
+        <div class="section-hero">
+            <div>
+                <div class="section-title">SQL Консоль</div>
+                <div class="section-sub">Пряма робота з базою даних</div>
+            </div>
+        </div>
+        <div class="sql-console">
+            <div class="console-header">
+                <div class="dot dot-red"></div>
+                <div class="dot dot-yellow"></div>
+                <div class="dot dot-green"></div>
+                <span style="margin-left:0.5rem;">sqlite3 › student_faculty.db</span>
+            </div>
+            <textarea class="sql-input" id="sql-input" placeholder="-- Введіть SQL запит...
+-- Приклади:
+-- SELECT * FROM studenty;
+-- SELECT s.prizvishche, s.imya, g.nazva FROM studenty s JOIN grupy g ON s.grupa_id = g.id;
+
+SELECT s.prizvishche || ' ' || s.imya as student,
+       g.nazva as grupa,
+       d.nazva as dystsyplina,
+       o.otsin_nats as baly,
+       o.otsin_liter as ects
+FROM otsinky o
+JOIN studenty s ON o.student_id = s.id
+JOIN navchalnyi_plan np ON o.navch_plan_id = np.id
+JOIN grupy g ON s.grupa_id = g.id
+JOIN dystsypliny d ON np.dystsyplina_id = d.id
+ORDER BY o.otsin_nats DESC;"></textarea>
+            <div class="console-actions">
+                <button class="btn" onclick="runSQL()">▶ Виконати</button>
+                <button class="btn btn-outline" onclick="document.getElementById('sql-input').value = ''">Очистити</button>
+                <span id="sql-status" style="color:var(--text3);font-size:0.7rem;margin-left:auto;"></span>
+            </div>
+            <div class="console-result" id="sql-result">
+                <pre style="color:var(--text3)">-- Результат запиту з'явиться тут</pre>
+            </div>
+        </div>
+
+        <div class="table-container" style="margin-top:1.5rem;">
+            <div class="table-header">
+                <div class="table-title">Корисні запити</div>
+            </div>
+            <div style="padding:1rem;display:flex;flex-wrap:wrap;gap:0.5rem;">
+                <button class="btn btn-outline btn-sm" onclick="setQuery('SELECT * FROM studenty;')">Всі студенти</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery('SELECT * FROM grupy;')">Всі групи</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery('SELECT s.prizvishche, s.imya, g.nazva, s.status FROM studenty s JOIN grupy g ON s.grupa_id = g.id ORDER BY g.nazva, s.prizvishche;')">Студенти по групах</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery(`SELECT d.nazva, ROUND(AVG(o.otsin_nats),1) as serednya_otsin, COUNT(o.id) as kilkist\nFROM otsinky o\nJOIN navchalnyi_plan np ON o.navch_plan_id = np.id\nJOIN dystsypliny d ON np.dystsyplina_id = d.id\nGROUP BY d.id\nORDER BY serednya_otsin DESC;`)">Середні оцінки по дисциплінах</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery(`SELECT s.prizvishche, s.imya, ROUND(AVG(o.otsin_nats),1) as seredny_bal\nFROM otsinky o\nJOIN studenty s ON o.student_id = s.id\nGROUP BY s.id\nORDER BY seredny_bal DESC;`)">Рейтинг студентів</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery(`SELECT g.nazva, COUNT(s.id) as kilkist_studentiv\nFROM grupy g\nLEFT JOIN studenty s ON s.grupa_id = g.id\nGROUP BY g.id\nORDER BY kilkist_studentiv DESC;`)">Кількість студентів у групах</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery(`SELECT status, COUNT(*) as kilkist FROM studenty GROUP BY status;`)">Статус студентів</button>
+                <button class="btn btn-outline btn-sm" onclick="setQuery(`SELECT s.prizvishche, s.imya, d.nazva, o.otsin_nats, o.otsin_liter\nFROM otsinky o\nJOIN studenty s ON o.student_id = s.id\nJOIN navchalnyi_plan np ON o.navch_plan_id = np.id\nJOIN dystsypliny d ON np.dystsyplina_id = d.id\nWHERE o.otsin_liter IN ('FX','F');`)">Боржники</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div id="modal-overlay" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeModal()">
+    <div class="modal" id="modal-content"></div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<script src="js/db.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/render.js"></script>
+<script src="js/modals.js"></script>
+<script src="js/sql-console.js"></script>
+<script>
+
+    initDB().catch(e => {
+        document.getElementById('stats-grid').innerHTML =
+            `<div class="loading"><p style="color:var(--red)">Помилка ініціалізації БД: ${e.message}</p></div>`;
+    });
+</script>
+</body>
+</html>
